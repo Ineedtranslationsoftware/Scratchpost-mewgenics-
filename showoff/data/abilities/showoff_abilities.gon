@@ -1,0 +1,405 @@
+SPPinball {
+    template straightshot_attack
+
+    meta {
+        name "ABILITY_SPPINBALL_NAME"
+        desc "ABILITY_SPPINBALL_DESC"
+    }
+
+    graphics {
+        animation throwArrow
+        projectile ArrowProjectile
+    }
+
+    cost {
+        mana 0
+        infcantrip true
+    }
+
+    target {
+        target_mode tile
+        range_mode normal
+        min_range 1
+        max_range 20
+        straight_shot false
+        allow_diagonals true
+        can_multihit true
+        max_aoe 100
+        aoe_mode line
+        aoe_excludes_self true
+        aoe_restrictions none
+        upgrade_straight_shot_to_piercing true
+        max_ricochets 4
+        ricochet_angle_step 0
+    }
+
+    damage_instance {
+        damage 2
+        type ranged
+        ricochet_damage_change 3
+    }
+}
+
+SPLoop {
+    template straightshot_attack
+
+    meta {
+        name "ABILITY_SPLOOP_NAME"
+        desc "ABILITY_SPLOOP_DESC"
+    }
+
+    graphics {
+        animation throwobject
+        projectile ChakramProjectile
+        speed 12
+        use_rotation false
+    }
+
+    cost {
+        mana 0
+        infcantrip true
+    }
+
+    target {
+        target_mode tile
+        range_mode normal
+        min_range 1
+        max_range 99
+        straight_shot false
+        allow_diagonals true
+        can_multihit true
+        max_aoe 100
+        aoe_mode line
+        aoe_excludes_self true
+        aoe_restrictions none
+        upgrade_straight_shot_to_piercing true
+        upgrade_straight_shot_to_boomerang true
+        restrictions must_have_animate_character
+        curve_shot 4
+        curve_satellites 8
+        curve_satellite_max_range 4
+        curve_satellite_projectile SmallRock
+    }
+
+    bonus_passives {
+        CatchBoomerang 1
+    }
+
+    damage_instance {
+        damage 5
+        curve_path_damage 3
+        curve_target_status Stun
+        curve_target_stacks 1
+        curve_satellite_damage 2
+    }
+}
+
+SPDoodle {
+    template straightshot_attack
+
+    meta {
+        name "ABILITY_SPDOODLE_NAME"
+        desc "ABILITY_SPDOODLE_DESC"
+    }
+
+    graphics {
+        animation createmagic
+        projectile FireBallProjectile
+        speed 10
+    }
+
+    cost {
+        mana 0
+        infcantrip true
+    }
+
+    target {
+        target_mode tile
+        range_mode normal
+        min_range 1
+        max_range 30
+        straight_shot false
+        allow_diagonals true
+        can_multihit true
+        max_aoe 100
+        aoe_mode line
+        aoe_excludes_self true
+        aoe_restrictions none
+        curve_steps [ forward 1 arc 360 4 forward 1 arc -360 4 ]
+        curve_piercing true
+        curve_wall_mode bounce
+    }
+
+    damage_instance {
+        damage 2
+        elements [Fire]
+
+        effects {
+            Burn 2
+        }
+    }
+}
+
+SPBoomstick {
+    template straightshot_attack
+
+    meta {
+        name "ABILITY_SPBOOMSTICK_NAME"
+        desc "ABILITY_SPBOOMSTICK_DESC"
+    }
+
+    graphics {
+        animation shoot
+        projectile Bullet
+        speed 25
+        screen_flash 35
+        screen_flash_time 250
+    }
+
+    cost {
+        mana 0
+        infcantrip true
+    }
+
+    target {
+        target_mode tile
+        range_mode normal
+        min_range 1
+        max_range 4
+        restrictions none
+        can_multihit true
+        max_aoe 4
+        shotgun_mode true
+        aoe_mode custom
+        custom_aoe [[0, 0] [0, 1] [1, 0] [0, -1] [-1, 0] [1, 1] [1, -1] [-1, 1]
+                    [-1, -1] [0, 2] [2, 0] [0, -2] [-2, 0] [2, 1] [1, 2] [2, 2]]
+        shotgun_pellets 16
+        shotgun_spread 70
+        shotgun_scatter 30
+    }
+
+    damage_instance {
+        damage 1
+        type ranged
+        knockback 1
+        launch_blast 3
+    }
+}
+
+SPTwins {
+    template ranged_attack
+
+    meta {
+        name "ABILITY_SPTWINS_NAME"
+        desc "ABILITY_SPTWINS_DESC"
+    }
+
+    graphics {
+        animation createmagic
+        projectile MagicMissileProjectile
+    }
+
+    cost {
+        mana 0
+        infcantrip true
+    }
+
+    target {
+        min_range 1
+        max_range 20
+        restrictions none
+        curve_twin 60
+    }
+
+    damage_instance {
+        damage 4
+        type physical_spell
+        ranged true
+        cant_miss true
+        split_shot 100
+        split_shot_max_range 4
+    }
+}
+
+SPPacman {
+    template trample_dash
+
+    meta {
+        name "ABILITY_SPPACMAN_NAME"
+        desc "ABILITY_SPPACMAN_DESC"
+    }
+
+    graphics {
+        dash_start_animation dashstart
+        dash_animation dash
+        dash_end_animation dashend
+    }
+
+    cost {
+        mana 0
+        infcantrip true
+    }
+
+    target {
+        target_mode direction8
+        max_range 20
+        wrap_dash true
+        break_blocks true
+    }
+
+    damage_instance {
+        damage 5
+        type melee
+        knockback 1
+    }
+}
+
+SPPowerUp {
+    template self_buff
+
+    meta {
+        name "ABILITY_SPPOWERUP_NAME"
+        desc "ABILITY_SPPOWERUP_DESC"
+    }
+
+    graphics {
+        animation flex
+    }
+
+    cost {
+        mana 0
+        infcantrip true
+    }
+
+    damage_instance {
+        effects {
+            ApplyPassives {
+                EdgeWrap {}
+                ExplosiveAttack { per 2  max 3 }
+
+                PassiveAtFullHealth {
+                    Aura { status LuckUp  stacks 2  range 1 }
+                }
+            }
+        }
+    }
+}
+
+SPBloodMage {
+    template self_buff
+
+    meta {
+        name "ABILITY_SPBLOODMAGE_NAME"
+        desc "ABILITY_SPBLOODMAGE_DESC"
+    }
+
+    graphics {
+        animation flex
+    }
+
+    cost {
+        mana 0
+        infcantrip true
+    }
+
+    damage_instance {
+        effects {
+            Shield 2
+            ApplyPassives {
+                HealthManaCost { scale 100  min_cost 1  allow_lethal true }
+                CostColor { color blood }
+                FormulaManaCost { formula "mana - stacks(Shield)" }
+                ClampManaCost { min 1 }
+            }
+        }
+    }
+}
+
+SPSpellDeck {
+    template self_buff
+
+    meta {
+        name "ABILITY_SPSPELLDECK_NAME"
+        desc "ABILITY_SPSPELLDECK_DESC"
+    }
+
+    graphics {
+        animation flex
+    }
+
+    cost {
+        mana 0
+        infcantrip true
+    }
+
+    damage_instance {
+        effects {
+            ApplyPassives {
+                SpellDeck {
+                    cards [ SPPinball SPLoop SPDoodle SPTwins ]
+                    hand_size 3
+                    reshuffle true
+                    label HAND
+                }
+                StatusOnBattleStart {
+                    DrawSpell 2
+                }
+                StatusEachTurnBegin {
+                    DrawSpell 1
+                }
+                OptionBar {
+                    label FORM
+                    options [ ShieldForm SwiftForm ]
+                    statuses [ Shield SpeedUp ]
+                }
+                OnStatusChange {
+                    status Shield
+                    at 3
+                    mode at_least
+                    once_per_turn true
+                    Brace 1
+                }
+            }
+            DrawSpell 2
+        }
+    }
+}
+
+SPBoneLance {
+    template ranged_attack
+
+    meta {
+        name "ABILITY_SPBONELANCE_NAME"
+        desc "ABILITY_SPBONELANCE_DESC"
+    }
+
+    graphics {
+        animation throwArrow
+        projectile ArrowProjectile
+    }
+
+    cost {
+        mana 0
+        uses_per_fight 2
+        status_cost { status Shield  amount 2 }
+        cost_color bone
+    }
+
+    on_cast {
+        discard_from_hand true
+    }
+
+    target {
+        min_range 1
+        max_range 8
+        restrictions none
+    }
+
+    damage_instance {
+        damage 6
+        type ranged
+        effects {
+            DrawSpell 1
+        }
+    }
+}

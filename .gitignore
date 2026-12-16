@@ -1,0 +1,11 @@
+build/
+build-*/
+out/
+.vs/
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.map
+*.dll
