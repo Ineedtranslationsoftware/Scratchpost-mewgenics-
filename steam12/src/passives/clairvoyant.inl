@@ -20,9 +20,9 @@ constexpr int kClairActPoints = 0xD14;
 constexpr int kClairUsedTags = 0xD20;
 constexpr int kClairTurnCounters = 0xD38;
 constexpr int kClairTurnKind = 0xDF0;
-constexpr int kClairBrainPending = 0x220;
-constexpr int kClairBrainEndFace = 0x2B1;
-constexpr int kClairPlayerBrainSelected = 0x3D8;
+constexpr int kClairBrainPending = 0x228;
+constexpr int kClairBrainEndFace = 0x2B9;
+constexpr int kClairPlayerBrainSelected = 0x3E0;
 constexpr int kClairHovered = 0xE8;
 constexpr int kClairDrawAim = 0x13;
 constexpr int kClairDrawDanger = 0x14;
@@ -322,6 +322,7 @@ struct ClairSaved {
     void* tags_end;
     unsigned char counters[0x18];
     unsigned char pending[0x40];
+    int pending_tail;
     unsigned char end_face;
     unsigned char random[32];
     bool random_ok;
@@ -340,7 +341,7 @@ bool ClairComputePlan(void* unit, ClairPlan* plan) {
     if (!g_clair_pick || !brain || !tactics || !ClairIsGenericBrain(brain) ||
         !IsWritableAddress(u + kClairMovePoints, 8) || !IsWritableAddress(u + kClairUsedTags, 0x18) ||
         !IsWritableAddress(u + kClairTurnCounters, 0x18) || !IsWritableAddress(u + kClairTurnKind, 4) ||
-        !IsWritableAddress(br + kClairBrainPending, 0x40) || !IsWritableAddress(br + kClairBrainEndFace, 1)) {
+        !IsWritableAddress(br + kClairBrainPending, 0x84) || !IsWritableAddress(br + kClairBrainEndFace, 1)) {
         return false;
     }
     plan->unit = unit;
@@ -356,6 +357,7 @@ bool ClairComputePlan(void* unit, ClairPlan* plan) {
     s.tags_end = *reinterpret_cast<void**>(u + kClairUsedTags + 8);
     MemoryCopyBytes(s.counters, u + kClairTurnCounters, sizeof(s.counters));
     MemoryCopyBytes(s.pending, br + kClairBrainPending, sizeof(s.pending));
+    s.pending_tail = *reinterpret_cast<int*>(br + kClairBrainPending + 0x80);
     s.end_face = static_cast<unsigned char>(br[kClairBrainEndFace]);
     char* random = ClairRandomState();
     s.random_ok = random != nullptr;
@@ -431,6 +433,7 @@ bool ClairComputePlan(void* unit, ClairPlan* plan) {
     *reinterpret_cast<void**>(u + kClairUsedTags + 8) = s.tags_end;
     MemoryCopyBytes(u + kClairTurnCounters, s.counters, sizeof(s.counters));
     MemoryCopyBytes(br + kClairBrainPending, s.pending, sizeof(s.pending));
+    *reinterpret_cast<int*>(br + kClairBrainPending + 0x80) = s.pending_tail;
     br[kClairBrainEndFace] = static_cast<char>(s.end_face);
     if (s.random_ok) {
         MemoryCopyBytes(random, s.random, sizeof(s.random));
@@ -1259,10 +1262,10 @@ void* __fastcall Hook_ClairGenericDecide(void* brain, void* out, void* a3, void*
 }
 
 int ClairBrainUpdateBefore(void* brain) {
-    if (!g_clair_on || !brain || !IsReadableAddress(static_cast<char*>(brain) + 0x220, sizeof(int))) {
+    if (!g_clair_on || !brain || !IsReadableAddress(static_cast<char*>(brain) + kClairBrainPending, sizeof(int))) {
         return -1;
     }
-    return *reinterpret_cast<int*>(static_cast<char*>(brain) + 0x220);
+    return *reinterpret_cast<int*>(static_cast<char*>(brain) + kClairBrainPending);
 }
 
 void ClairBrainUpdateAfter(void* brain, void* out, int pending) {

@@ -505,11 +505,11 @@ void* FuelPickedAbility(void* unit) {
     const char* u = static_cast<const char*>(unit);
     if (!IsReadableAddress(u + 0x68, sizeof(void*))) return nullptr;
     const char* brain = *reinterpret_cast<const char* const*>(u + 0x68);
-    if (!brain || !IsReadableAddress(brain + 0x3D8, sizeof(void*)) || !IsReadableAddress(brain + 0x38, sizeof(void*)) ||
-        *reinterpret_cast<void* const*>(brain + 0x38) != unit || !brain[0x3D0]) {
+    if (!brain || !IsReadableAddress(brain + 0x3D8, 0x10) || !IsReadableAddress(brain + 0x38, sizeof(void*)) ||
+        *reinterpret_cast<void* const*>(brain + 0x38) != unit || !brain[0x3D8]) {
         return nullptr;
     }
-    return *reinterpret_cast<void* const*>(brain + 0x3D8);
+    return *reinterpret_cast<void* const*>(brain + 0x3E0);
 }
 
 void FuelMeterSteam(const OverlayImage* steam, const FuelMeterLayout& l, int frame, int from, int to,

@@ -1,4 +1,5 @@
 constexpr const char* kNativeAuraFallbackComponentId = "AuraBase";
+void PostCreatorNoteUnit(void* character);
 AttachPassiveFn g_original_attach_passive = nullptr;
 AttachPassiveSimpleFn g_original_attach_passive_simple = nullptr;
 volatile LONG g_logged_lucky_charm_component = 0;
@@ -46,6 +47,9 @@ void* __fastcall Hook_AttachPassive(void* passive_name, void* character,
         ObserveTaintedTwoAttachment("object,bool overload", passive_name,
                                     character, 1, passive_id);
         RegisterNativeAuraHolder(character, passive_id);
+        if (TextEquals(passive_id, "StartOffMap") || TextEquals(passive_id, "FormChanger")) {
+            PostCreatorNoteUnit(character);
+        }
         if (TextEquals(passive_id, kNativeAuraComponentId)) {
             RememberLuckyCharmAuraBinding(passive, nullptr);
             LogOnce(&g_logged_lucky_charm_component, kSculptureOwner,
@@ -92,6 +96,9 @@ void* __fastcall Hook_AttachPassiveSimple(void* passive_name, void* character,
         ObserveTaintedTwoAttachment("int-level overload", passive_name,
                                     character, level, passive_id);
         RegisterNativeAuraHolder(character, passive_id);
+        if (TextEquals(passive_id, "StartOffMap") || TextEquals(passive_id, "FormChanger")) {
+            PostCreatorNoteUnit(character);
+        }
         if (TextEquals(passive_id, kNativeAuraComponentId)) {
             RememberLuckyCharmAuraBinding(passive, nullptr);
             LogOnce(&g_logged_lucky_charm_component, kSculptureOwner,

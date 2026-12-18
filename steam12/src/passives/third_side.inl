@@ -8,7 +8,7 @@ constexpr unsigned char kExpectedBrainAiDecidePrologue[] = {
     0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x60, 0x49,
 };
 constexpr int kBrainCharacterOffset = 0x38;
-constexpr int kBrainAiDrivenOffset = 0x2B0;
+constexpr int kBrainAiDrivenOffset = 0x2B8;
 constexpr int kCharacterDownedFlag = 0x4C2;
 using BrainDecideFn = void*(__fastcall*)(void* brain, void* out, void* a3, void* a4);
 BrainDecideFn g_original_player_brain_decide = nullptr;

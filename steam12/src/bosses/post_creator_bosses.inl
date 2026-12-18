@@ -8,12 +8,22 @@ struct PostCreatorState {
     int effigy_dmg_shield;
 
     bool mother_dropped;
+    bool mother_drop_queued;
+    void* mother_unit;
+    std::uint64_t mother_gen;
+    void* mother_trigger_leg;
+    std::uint64_t mother_trigger_gen;
     void* mother_lifted_legs[8];
     std::uint64_t mother_lifted_gens[8];
     int mother_lifted_count;
     bool mother_punt_pending;
     void* mother_punt_unit;
     std::uint64_t mother_punt_gen;
+    bool mother_counter_pending;
+    void* mother_counter_unit;
+    std::uint64_t mother_counter_gen;
+    void* mother_counter_target;
+    std::uint64_t mother_counter_target_gen;
 
     bool ritual_active;
     void* ritual_prophet;
@@ -311,22 +321,145 @@ void EffigyEndOfLastTurnCheck(void* effigy) {
     }
 }
 
-void MotherTriggerPhaseTwo(void* any_unit) {
-    if (g_pc.mother_dropped || !any_unit) {
+void* g_mother_remembered_unit = nullptr;
+std::uint64_t g_mother_remembered_gen = 0;
+
+void PostCreatorNoteUnit(void* character) {
+    if (!character || !UnitDefIdIs(character, "REATMotherLunarian")) {
         return;
     }
+    std::uint64_t gen = 0;
+    if (!ReadCharacterGeneration(character, &gen)) {
+        return;
+    }
+    g_mother_remembered_unit = character;
+    g_mother_remembered_gen = gen;
+    void* battle = ReadBattleKey(character);
+    if (battle && g_pc.battle == battle) {
+        g_pc.mother_unit = character;
+        g_pc.mother_gen = gen;
+    }
+}
+
+void* FindMotherLunarianUnit(void* reference_unit) {
+    if (!reference_unit) {
+        return nullptr;
+    }
     void* units[128];
-    const int n = CollectBoardUnits(any_unit, units, 128);
-    void* mother = nullptr;
+    const int n = CollectBoardUnits(reference_unit, units, 128);
     for (int i = 0; i < n; ++i) {
         if (UnitDefIdIs(units[i], "REATMotherLunarian")) {
-            mother = units[i];
+            return units[i];
         }
     }
-    if (!mother) {
+    void* battle = ReadBattleKey(reference_unit);
+    auto valid_mother = [&](void* u, std::uint64_t gen) -> bool {
+        if (!u || !CharacterGenerationIs(u, gen) || !UnitDefIdIs(u, "REATMotherLunarian") ||
+            !FollowUpCharacterAlive(u)) {
+            return false;
+        }
+        void* mb = ReadBattleKey(u);
+        return !battle || !mb || mb == battle;
+    };
+    if (valid_mother(g_pc.mother_unit, g_pc.mother_gen)) {
+        return g_pc.mother_unit;
+    }
+    if (valid_mother(g_mother_remembered_unit, g_mother_remembered_gen)) {
+        g_pc.mother_unit = g_mother_remembered_unit;
+        g_pc.mother_gen = g_mother_remembered_gen;
+        return g_mother_remembered_unit;
+    }
+    return nullptr;
+}
+
+bool MotherTileFreeForDrop(void* reference_unit, const BoardPosition& p) {
+    if (!DukeTileFree(reference_unit, p)) {
+        return false;
+    }
+    void* blocker = FindBlockerAtPosition(reference_unit, p);
+    if (!blocker) {
+        return true;
+    }
+    return UnitDefIdIs(blocker, "REATMotherLunarianLeg");
+}
+
+bool MotherPickLandingSpot(void* reference_unit, BoardPosition* out) {
+    int w = 0, h = 0;
+    if (!reference_unit || !out || !ReadTacticsGridSize(reference_unit, &w, &h) || w < 2 || h < 2 ||
+        w > 64 || h > 64) {
+        return false;
+    }
+    const BoardPosition anchor{4, 4};
+    for (int pass = 0; pass < 2; ++pass) {
+        const int max_d = pass == 0 ? 6 : 128;
+        int count = 0;
+        for (int y = 0; y + 2 <= h; ++y) {
+            for (int x = 0; x + 2 <= w; ++x) {
+                if (ActTwoDistance({x, y}, anchor) > max_d) {
+                    continue;
+                }
+                bool free = true;
+                for (int dy = 0; dy < 2 && free; ++dy) {
+                    for (int dx = 0; dx < 2 && free; ++dx) {
+                        free = MotherTileFreeForDrop(reference_unit, {x + dx, y + dy});
+                    }
+                }
+                if (free && NextUnitReactionRandom() % static_cast<std::uint64_t>(++count) == 0) {
+                    *out = {x, y};
+                }
+            }
+        }
+        if (count > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void RunMotherDropCallback(std::uintptr_t) {
+    if (g_pc.mother_dropped) {
+        return;
+    }
+    void* mother = g_pc.mother_unit;
+    if (!mother || !CharacterGenerationIs(mother, g_pc.mother_gen) || !FollowUpCharacterAlive(mother)) {
+        g_pc.mother_drop_queued = false;
+        Log(kOwner, "Mother Lunarian: drop callback aborted (Mother no longer valid/alive)");
         return;
     }
     g_pc.mother_dropped = true;
+    BoardPosition spot{4, 3};
+    MotherPickLandingSpot(mother, &spot);
+    const bool cast_ok = CastUnitAbilityAt(mother, "REATMotherDrop", spot);
+    char msg[160];
+    wsprintfA(msg, "Mother Lunarian: 2 legs lifted -> dropping into Phase 2 at (%d, %d) (cast=%d)",
+              spot.x, spot.y, cast_ok ? 1 : 0);
+    Log(kOwner, msg);
+}
+
+void RunMotherLegsLeaveCallback(std::uintptr_t) {
+    if (g_pc.mother_dropped) {
+        return;
+    }
+    void* ref = g_pc.mother_trigger_leg;
+    if (!ref || !CharacterGenerationIs(ref, g_pc.mother_trigger_gen)) {
+        g_pc.mother_drop_queued = false;
+        return;
+    }
+    void* mother = FindMotherLunarianUnit(ref);
+    if (!mother) {
+        g_pc.mother_drop_queued = false;
+        Log(kOwner, "Mother Lunarian: 2 legs lifted but Mother unit was not found");
+        return;
+    }
+    std::uint64_t mgen = 0;
+    if (!ReadCharacterGeneration(mother, &mgen)) {
+        g_pc.mother_drop_queued = false;
+        return;
+    }
+    g_pc.mother_unit = mother;
+    g_pc.mother_gen = mgen;
+    void* units[128];
+    const int n = CollectBoardUnits(ref, units, 128);
     for (int i = 0; i < n; ++i) {
         if (UnitDefIdIs(units[i], "REATMotherLunarianLeg") && FollowUpCharacterAlive(units[i])) {
             BoardPosition lp{};
@@ -335,10 +468,9 @@ void MotherTriggerPhaseTwo(void* any_unit) {
             }
         }
     }
-    BoardPosition spot{4, 3};
-    ActTwoSpace(mother, {4, 4}, 0, 6, 2, &spot);
-    CastUnitAbilityAt(mother, "REATMotherDrop", spot);
-    Log(kOwner, "Mother Lunarian: 2 legs lifted -> dropping into Phase 2 (2x2)");
+    if (!QueueGameCallback(ref, &RunMotherDropCallback, 0)) {
+        RunMotherDropCallback(0);
+    }
 }
 
 void MotherNoteLegLifted(void* leg) {
@@ -360,9 +492,20 @@ void MotherNoteLegLifted(void* leg) {
         g_pc.mother_lifted_gens[g_pc.mother_lifted_count] = gen;
         ++g_pc.mother_lifted_count;
     }
-    if (g_pc.mother_lifted_count >= 2) {
-        MotherTriggerPhaseTwo(leg);
+    if (g_pc.mother_lifted_count >= 2 && !g_pc.mother_drop_queued) {
+        g_pc.mother_drop_queued = true;
+        g_pc.mother_trigger_leg = leg;
+        g_pc.mother_trigger_gen = gen;
+        if (!QueueGameCallback(leg, &RunMotherLegsLeaveCallback, 0)) {
+            RunMotherLegsLeaveCallback(0);
+        }
     }
+}
+
+int MotherFootprintDistance(const BoardPosition& mp, const BoardPosition& p) {
+    const int dx = p.x < mp.x ? (mp.x - p.x) : (p.x > mp.x + 1 ? (p.x - (mp.x + 1)) : 0);
+    const int dy = p.y < mp.y ? (mp.y - p.y) : (p.y > mp.y + 1 ? (p.y - (mp.y + 1)) : 0);
+    return dx + dy;
 }
 
 void RunMotherPuntCallback(std::uintptr_t) {
@@ -375,13 +518,12 @@ void RunMotherPuntCallback(std::uintptr_t) {
         return;
     }
     BoardPosition mp{};
-    if (!ForecastUnitTile(mother, &mp)) {
+    if (!ForecastUnitTile(mother, &mp) || mp.x < 0 || mp.y < 0) {
         return;
     }
     void* units[128];
     const int n = CollectBoardUnits(mother, units, 128);
     void* alien = nullptr;
-    int best_alien_d = 999;
     for (int i = 0; i < n; ++i) {
         if (units[i] == mother || !FollowUpCharacterAlive(units[i]) || WhistlePlayerCat(units[i])) {
             continue;
@@ -397,11 +539,13 @@ void RunMotherPuntCallback(std::uintptr_t) {
         if (!ForecastUnitTile(units[i], &ap)) {
             continue;
         }
-        const int d = std::abs(ap.x - mp.x) + std::abs(ap.y - mp.y);
-        if (d < best_alien_d) {
-            best_alien_d = d;
+        if (MotherFootprintDistance(mp, ap) == 1) {
             alien = units[i];
+            break;
         }
+    }
+    if (!alien) {
+        return;
     }
     void* cats[16];
     const int nc = CollectPlayerCats(mother, cats, 16);
@@ -413,7 +557,7 @@ void RunMotherPuntCallback(std::uintptr_t) {
         if (!FollowUpCharacterAlive(cats[i]) || !ForecastUnitTile(cats[i], &p)) {
             continue;
         }
-        const int d = std::abs(p.x - mp.x) + std::abs(p.y - mp.y);
+        const int d = MotherFootprintDistance(mp, p);
         if (d < best_cat_d) {
             best_cat_d = d;
             cat = cats[i];
@@ -423,39 +567,75 @@ void RunMotherPuntCallback(std::uintptr_t) {
     if (!cat) {
         return;
     }
-    TacticsObjectMoveFn move_fn = g_original_tactics_move
-                                      ? g_original_tactics_move
-                                      : (g_game_base ? reinterpret_cast<TacticsObjectMoveFn>(g_game_base + kTacticsObjectMoveRva) : nullptr);
-    if (alien && move_fn) {
-        BoardPosition land{};
-        if (ActTwoSpace(mother, cp, 1, 2, 1, &land)) {
-            void* to = FindCharacterTacticsObject(alien);
-            if (to) {
-                const std::uint64_t packed =
-                    static_cast<std::uint64_t>(static_cast<std::uint32_t>(land.x)) |
-                    (static_cast<std::uint64_t>(static_cast<std::uint32_t>(land.y)) << 32);
-                move_fn(to, packed, false, false);
-            }
-        }
-    }
     CastUnitAbilityAt(mother, "REATMotherPuntImpact", cp);
 }
 
+void RunMotherCounterCallback(std::uintptr_t) {
+    if (!g_pc.mother_counter_pending) {
+        return;
+    }
+    g_pc.mother_counter_pending = false;
+    void* mother = g_pc.mother_counter_unit;
+    void* attacker = g_pc.mother_counter_target;
+    if (!mother || !attacker || !CharacterGenerationIs(mother, g_pc.mother_counter_gen) ||
+        !CharacterGenerationIs(attacker, g_pc.mother_counter_target_gen) ||
+        !FollowUpCharacterAlive(mother) || !FollowUpCharacterAlive(attacker)) {
+        return;
+    }
+    BoardPosition mp{}, ap{};
+    if (!ForecastUnitTile(mother, &mp) || !ForecastUnitTile(attacker, &ap) || mp.x < 0 || mp.y < 0) {
+        return;
+    }
+    if (ap.x < mp.x - 1 || ap.x > mp.x + 2 || ap.y < mp.y - 1 || ap.y > mp.y + 2) {
+        return;
+    }
+    BoardPosition kick_dir{0, 0};
+    if (ap.x < mp.x) {
+        kick_dir.x = -1;
+    } else if (ap.x > mp.x + 1) {
+        kick_dir.x = 1;
+    }
+    if (ap.y < mp.y) {
+        kick_dir.y = -1;
+    } else if (ap.y > mp.y + 1) {
+        kick_dir.y = 1;
+    }
+    if (kick_dir.x != 0 && kick_dir.y != 0) {
+        kick_dir.y = 0;
+    }
+    CastUnitAbilityAt(mother, "REATMotherKickCounter", ap, (kick_dir.x || kick_dir.y) ? &kick_dir : nullptr);
+}
+
 void MotherAfterHitCounter(void* mother, void* attacker) {
-    if (!mother || !attacker || !g_pc.mother_dropped || !FollowUpCharacterAlive(mother) ||
+    if (!mother || !attacker || !FollowUpCharacterAlive(mother) ||
         !WhistlePlayerCat(attacker) || !FollowUpCharacterAlive(attacker)) {
         return;
     }
     BoardPosition mp{}, ap{};
     int fx = 0, fy = 0;
     if (!ForecastUnitTile(mother, &mp) || !ForecastUnitTile(attacker, &ap) ||
-        !ReadCharacterFacingVec(mother, &fx, &fy)) {
+        mp.x < 0 || mp.y < 0 || !ReadCharacterFacingVec(mother, &fx, &fy)) {
         return;
     }
-    const int dx = ap.x - mp.x;
-    const int dy = ap.y - mp.y;
-    if (dx * fx + dy * fy >= 0) {
-        CastUnitAbilityAt(mother, "REATMotherKickCounter", ap);
+    if (ap.x < mp.x - 1 || ap.x > mp.x + 2 || ap.y < mp.y - 1 || ap.y > mp.y + 2) {
+        return;
+    }
+    const bool behind = (fx > 0 && ap.x < mp.x) || (fx < 0 && ap.x > mp.x + 1) ||
+                        (fy > 0 && ap.y < mp.y) || (fy < 0 && ap.y > mp.y + 1);
+    if (behind) {
+        return;
+    }
+    std::uint64_t mgen = 0, agen = 0;
+    if (!ReadCharacterGeneration(mother, &mgen) || !ReadCharacterGeneration(attacker, &agen)) {
+        return;
+    }
+    g_pc.mother_counter_pending = true;
+    g_pc.mother_counter_unit = mother;
+    g_pc.mother_counter_gen = mgen;
+    g_pc.mother_counter_target = attacker;
+    g_pc.mother_counter_target_gen = agen;
+    if (!QueueGameCallback(mother, &RunMotherCounterCallback, 0)) {
+        RunMotherCounterCallback(0);
     }
 }
 
